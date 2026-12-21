@@ -4,8 +4,8 @@ interface
 
 uses
   Winapi.Windows, Winapi.Messages, System.SysUtils, System.Variants, System.Classes, Vcl.Graphics,
-  Vcl.Controls, Vcl.Forms, Vcl.Dialogs, Vcl.Menus, Vcl.ComCtrls, Vcl.StdCtrls, Math,
-  VCLTee.TeEngine, VCLTee.Series, Vcl.ExtCtrls, VCLTee.TeeProcs, VCLTee.Chart, ShellAPI, Vcl.Imaging.pngimage, System.Win.Registry;
+  Vcl.Controls, Vcl.Forms, Vcl.Dialogs, Vcl.Menus, Vcl.ComCtrls, Vcl.StdCtrls, Math, uLogin_form,
+  VCLTee.TeEngine, VCLTee.Series, Vcl.ExtCtrls, VCLTee.TeeProcs, VCLTee.Chart, ShellAPI, Vcl.Imaging.pngimage, System.Win.Registry, iniFiles;
 
 type
   TForm20 = class(TForm)
@@ -75,19 +75,47 @@ type
     SaveDialog1: TSaveDialog;
     Label20: TLabel;
     YBP_bonds_Edit: TEdit;
+    Memo_Bonds_History: TMemo;
+    Label12: TLabel;
+    Label21: TLabel;
+    Memo_Deposit_History: TMemo;
+    Label22: TLabel;
+    Label23: TLabel;
+    Label24: TLabel;
+    Label25: TLabel;
+    Memo_Credit_History: TMemo;
+    Label26: TLabel;
+    Label27: TLabel;
+    Memo_NPV_History: TMemo;
+    Button_Clear_History_Deposit: TButton;
+    Button_Clear_History_NPV: TButton;
+    Button_Clear_History_Bonds: TButton;
+    Button_Clear_History_Credit: TButton;
+    Timer1: TTimer;
+    Panel1: TPanel;
     procedure ButtonDepositClick(Sender: TObject);
     procedure ButtonCreditClick(Sender: TObject);
     procedure Button_BondsClick(Sender: TObject);
     procedure Button_NPVClick(Sender: TObject);
     procedure File2Click(Sender: TObject);
+    procedure FormCreate(Sender: TObject);
+    procedure FormDestroy(Sender: TObject);
+    procedure Button_Clear_History_DepositClick(Sender: TObject);
+    procedure Button_Clear_History_CreditClick(Sender: TObject);
+    procedure Button_Clear_History_BondsClick(Sender: TObject);
+    procedure Button_Clear_History_NPVClick(Sender: TObject);
+    procedure Timer1Timer(Sender: TObject);
+    procedure FormShow(Sender: TObject);
   private
-    { Private declarations }
+    sum_operations_credit, sum_operations_deposit, sum_operations_bonds, sum_operations_NPV: Integer;
   public
-    { Public declarations }
+    Ini: TIniFile;
+
   end;
 
 var
   Form20: TForm20;
+  FS: TFormatSettings;
 
 implementation
 
@@ -193,17 +221,33 @@ procedure TForm20.Button_NPVClick(Sender: TObject);
 var NPV, i_0, CF_year, CFn, Inflation, income_com: Real;
 n, i_1: Integer;
 csv_list_outputs: TStringList; //for csv list
-line_csv: String; //lines for csv
+line_csv, temporary: String; //lines for csv
 begin
   Series1.Clear; //clear delphi graphics
   Memo_NPV.Lines.Clear;
 
   csv_list_outputs := TStringList.Create; //create csv
 
-  i_0 := StrToFloat(Edit_FI_NPV.Text);
-  n := StrToInt(Edit_AOP_NPV.Text);
-  CF_year := StrToFloat(Edit_IFP_NPV.Text);
-  Inflation := StrToFloat(Edit_LOI_NPV.Text);
+  temporary := Edit_FI_NPV.Text;
+  if pos(',', temporary) > 0 then
+    temporary := StringReplace(temporary, ',', '.', [rfReplaceAll, rfIgnoreCase]);
+  i_0 := StrToFloat(temporary, FS);
+
+  temporary := Edit_AOP_NPV.Text;
+  if pos(',', temporary) > 0 then
+    temporary := StringReplace(temporary, ',', '.', [rfReplaceAll, rfIgnoreCase]);
+  n := Round(StrToFloat(temporary, FS));
+
+  temporary := Edit_IFP_NPV.Text;
+  if pos(',',temporary) > 0 then
+    temporary := StringReplace(temporary, ',', '.', [rfReplaceAll, rfIgnoreCase]);
+  CF_year := StrToFloat(temporary, FS);
+
+  temporary := Edit_LOI_NPV.Text;
+  if pos(',', temporary) > 0 then
+    temporary := StringReplace(temporary, ',', '.', [rfReplaceAll, rfIgnoreCase]);
+  Inflation := StrToFloat(temporary, FS);
+
 
   try
 
@@ -229,6 +273,10 @@ begin
   end;
 
   Memo_NPV.Lines.Add(FloatToStr(Round(NPV)) + 'EUR');
+  Inc(sum_operations_NPV);
+  Memo_NPV_History.Lines.Add(IntToStr(sum_operations_NPV) + ') ' + FloatToStr(Round(NPV)) + 'EUR');
+  Ini.WriteInteger('NPV', 'NPV_sum_operations', sum_operations_NPV);
+  Ini.WriteString('NPV', 'NPV_History', StringReplace(Memo_NPV_History.Lines.Text, sLineBreak, '\n', [rfReplaceAll]));
 
   //open R
   if RunAndWait(FindRscript, PlotArguments) then
@@ -259,12 +307,87 @@ begin
     ShowMessage('unsuccessful :(');
 end;
 
+procedure TForm20.FormCreate(Sender: TObject);
+var
+  Str: String;
+begin
+  Timer1.Enabled := True;
+  FS := TFormatSettings.Create;
+  FS.DecimalSeparator := '.';
+
+  Str := ExtractFileDir(Application.ExeName) + '\config.ini';
+  Ini := TIniFile.Create(Str);
+
+  Memo_Deposit_History.Lines.Text :=
+    StringReplace(Ini.ReadString('Deposit', 'Deposit_History', ''),
+      '\n', sLineBreak, [rfReplaceAll]);
+
+  Memo_Credit_History.Lines.Text :=
+    StringReplace(Ini.ReadString('Credit', 'Credit_History', ''),
+      '\n', sLineBreak, [rfReplaceAll]);
+
+  Memo_Bonds_History.Lines.Text :=
+    StringReplace(Ini.ReadString('Bonds', 'Bonds_History', ''),
+      '\n', sLineBreak, [rfReplaceAll]);
+
+  Memo_NPV_History.Lines.Text :=
+    StringReplace(Ini.ReadString('NPV', 'NPV_History', ''),
+      '\n', sLineBreak, [rfReplaceAll]);
+
+  sum_operations_credit := Ini.ReadInteger('Credit', 'Credit_sum_operations', 0);
+  sum_operations_bonds := Ini.ReadInteger('Bonds', 'Bonds_sum_operations', 0);
+  sum_operations_deposit := Ini.ReadInteger('Deposit', 'Deposit_sum_operations', 0);
+  sum_operations_NPV := Ini.ReadInteger('NPV', 'NPV_sum_operations', 0);
+end;
+
+procedure TForm20.FormDestroy(Sender: TObject);
+begin
+  //memo
+  if Memo_Deposit_History.Lines.Count > 0 then
+    Ini.WriteString('Deposit', 'Deposit_History',
+      StringReplace(Memo_Deposit_History.Lines.Text, sLineBreak, '\n', [rfReplaceAll]));
+  if Memo_Credit_History.Lines.Count > 0 then
+    Ini.WriteString('Credit', 'Credit_History',
+      StringReplace(Memo_Credit_History.Lines.Text, sLineBreak, '\n', [rfReplaceAll]));
+  if Memo_Bonds_History.Lines.Count > 0 then
+    Ini.WriteString('Bonds', 'Bonds_History',
+      StringReplace(Memo_Bonds_History.Lines.Text, sLineBreak, '\n', [rfReplaceAll]));
+  if Memo_NPV_History.Lines.Count > 0 then
+    Ini.WriteString('NPV', 'NPV_History',
+      StringReplace(Memo_NPV_History.Lines.Text, sLineBreak, '\n', [rfReplaceAll]));
+
+  //sum operations
+  if sum_operations_credit <> 0 then
+    Ini.WriteInteger('Credit', 'Credit_sum_operations', sum_operations_credit);
+  if sum_operations_bonds <> 0 then
+    ini.WriteInteger('Bonds', 'Bonds_sum_operations', sum_operations_bonds);
+  if sum_operations_deposit <> 0 then
+    ini.WriteInteger('Deposit', 'Deposits_sum_operations', sum_operations_deposit);
+  if sum_operations_NPV <> 0 then
+    ini.WriteInteger('NPV', 'NPV_sum_operations', sum_operations_NPV);
+
+  Ini.Free;
+end;
+
+procedure TForm20.FormShow(Sender: TObject);
+begin
+  Panel1.Visible := True;
+  Login.Show;
+  TabSheet1.Enabled := False;
+  PageControl1.Enabled := False;
+end;
+
+procedure TForm20.Timer1Timer(Sender: TObject);
+begin
+  //Application.Terminate;
+end;
+
 procedure TForm20.ButtonCreditClick(Sender: TObject);
 var n, time: Integer;
 ED, EM, EY: Boolean;
 percent_for_period, amount_money, percent, percent_all, output, amount_m_grph, i1, i2: Real;
 csv_list_outputs: TStringList; //for csv list
-line_csv: String; //lines for csv
+line_csv, temporary: String; //lines for csv
 begin
   Series1.Clear; //clear delphi graphics
   Memo_Credit.Lines.Clear;
@@ -274,13 +397,28 @@ begin
   try
     csv_list_outputs.Add('period;balance'); // head for csv
 
-    amount_money := StrToFloat(EditAmountCredit.Text);
-    percent := StrToFloat(percentEdit_Credit.Text);
-    time := StrToInt(Edit_Time_Credit.Text);
+    //amount_money := StrToFloat(EditAmountCredit.Text);
+    //percent := StrToFloat(percentEdit_Credit.Text);
+    //time := StrToInt(Edit_Time_Credit.Text);
 
     ED := evryday_choose_point_Credit.Checked;
     EM := everymonth_choose_point_Credit.Checked;
     EY := everyyer_choose_point_Credit.Checked;
+
+    temporary := EditAmountCredit.Text;
+    if pos(',', temporary) > 0 then
+      temporary := StringReplace(temporary, ',', '.', [rfReplaceAll, rfIgnoreCase]);
+    amount_money := StrToFloat(temporary, FS);
+
+    temporary := Edit_Time_Credit.Text;
+    if pos(',', temporary) > 0 then
+      temporary := StringReplace(temporary, ',', '.', [rfReplaceAll, rfIgnoreCase]);
+    time := Round(StrToFloat(temporary, FS));
+
+    temporary := percentEdit_Credit.Text;
+    if pos(',',temporary) > 0 then
+      temporary := StringReplace(temporary, ',', '.', [rfReplaceAll, rfIgnoreCase]);
+    percent := StrToFloat(temporary, FS);
 
     if ED then // percent for one day
       begin
@@ -303,6 +441,10 @@ begin
     i2 := percent_all - 1;
     output := amount_money * i1 / i2;
     Memo_Credit.Lines.Add((FloatToStr(Round(output))) + ' Eur every period');
+    Inc(sum_operations_credit);
+    Memo_Credit_History.Lines.Add(IntToStr(sum_operations_credit) + ') ' + FloatToStr(Round(output)) + ' Eur every period');
+    Ini.WriteInteger('Credit', 'Credit_sum_operations', sum_operations_credit);
+    Ini.WriteString('Credit', 'Credit_History', StringReplace(Memo_Credit_History.Lines.Text, sLineBreak, '\n', [rfReplaceAll]));
 
     //draw graphics
     for n := 1 to time do
@@ -339,7 +481,7 @@ var n, time: Integer;
 ED, EM, EY: Boolean;
 percent_for_period, amount_money, percent, percent_all, output, amount_m_grph: Real;
 csv_list_outputs: TStringList; //for csv list
-line_csv: String; //lines for csv
+line_csv, temporary: String; //lines for csv
 
 begin
   Series1.Clear; //clear delphi graphics
@@ -350,9 +492,24 @@ begin
   try
     csv_list_outputs.Add('period;balance'); // head for csv
 
-    amount_money := StrToFloat(amountDeposit_Edit.Text);
-    percent := StrToFloat(percentEdit_Deposit.Text);
-    time := StrToInt(Edit_Time.Text);
+    //amount_money := StrToFloat(amountDeposit_Edit.Text);
+    //percent := StrToFloat(percentEdit_Deposit.Text);
+    //time := StrToInt(Edit_Time.Text);
+
+    temporary := amountDeposit_Edit.Text;
+    if pos(',', temporary) > 0 then
+      temporary := StringReplace(temporary, ',', '.', [rfReplaceAll, rfIgnoreCase]);
+    amount_money := StrToFloat(temporary, FS);
+
+    temporary := Edit_Time.Text;
+    if pos(',', temporary) > 0 then
+      temporary := StringReplace(temporary, ',', '.', [rfReplaceAll, rfIgnoreCase]);
+    time := Round(StrToFloat(temporary, FS));
+
+    temporary := percentEdit_Deposit.Text;
+    if pos(',',temporary) > 0 then
+      temporary := StringReplace(temporary, ',', '.', [rfReplaceAll, rfIgnoreCase]);
+    percent := StrToFloat(temporary, FS);
 
     ED := evryday_choose_point.Checked;
     EM := everymonth_choose_point.Checked;
@@ -376,7 +533,10 @@ begin
     //output
     output := amount_money * percent_all;
     Memo_Deposit.Lines.Add(FloatToStr(Round(output)) + ' EUR');
-
+    Inc(sum_operations_deposit);
+    Memo_Deposit_History.Lines.Add(IntToStr(sum_operations_deposit) + ') ' + FloatToStr(Round(output)) + ' EUR');
+    Ini.WriteInteger('Deposit', 'Deposit_sum_operations', sum_operations_deposit);
+    Ini.WriteString('Deposit', 'Deposit_History', StringReplace(Memo_Deposit_History.Lines.Text, sLineBreak, '\n', [rfReplaceAll]));
     //draw graphics
     for n := 1 to time do
       begin
@@ -409,7 +569,7 @@ var c, n_p, r_p, ytm, YBP, amount_graph_money: Real;
 i: Integer;
 Y_Bonds, M_Bonds, Q_Bonds, HY_Bonds: Boolean;
 csv_list_outputs: TStringList; //for csv list
-line_csv: String; //lines for csv
+line_csv, temporary: String; //lines for csv
 begin
   Series1.Clear; //clear delphi graphics
   Memo_Bonds.Lines.Clear;
@@ -419,10 +579,30 @@ begin
   try
     csv_list_outputs.Add('period;balance'); // head for csv
 
-    c := StrToFloat(Coupon_Bonds_Edit.Text);
-    n_p := StrToFloat(N_Price_Edit.Text);
-    r_p := StrToFloat(R_Price_Edit.Text);
-    YBP := StrToFloat(YBP_bonds_Edit.Text);
+    //c := StrToFloat(Coupon_Bonds_Edit.Text);
+    //n_p := StrToFloat(N_Price_Edit.Text);
+    //r_p := StrToFloat(R_Price_Edit.Text);
+    //YBP := StrToFloat(YBP_bonds_Edit.Text);
+
+    temporary := Coupon_Bonds_Edit.Text;
+    if pos(',', temporary) > 0 then
+      temporary := StringReplace(temporary, ',', '.', [rfReplaceAll, rfIgnoreCase]);
+    c := StrToFloat(temporary, FS);
+
+    temporary := N_Price_Edit.Text;
+    if pos(',', temporary) > 0 then
+      temporary := StringReplace(temporary, ',', '.', [rfReplaceAll, rfIgnoreCase]);
+    n_p := StrToFloat(temporary, FS);
+
+    temporary := R_Price_Edit.Text;
+    if pos(',',temporary) > 0 then
+      temporary := StringReplace(temporary, ',', '.', [rfReplaceAll, rfIgnoreCase]);
+    r_p := StrToFloat(temporary, FS);
+
+    temporary := YBP_bonds_Edit.Text;
+    if pos(',',temporary) > 0 then
+      temporary := StringReplace(temporary, ',', '.', [rfReplaceAll, rfIgnoreCase]);
+    YBP := StrToFloat(temporary, FS);
 
     Y_Bonds := RadioButton_Year.Checked;
     M_Bonds := RadioButton_Month.Checked;
@@ -452,6 +632,10 @@ begin
     //output
     ytm := ((c + ((n_p - r_p) / YBP)) / ((n_p + r_p) / 2)) * 100;
     Memo_Bonds.Lines.Add(FloatToStr(Round(ytm)) + '%');
+    Inc(sum_operations_bonds);
+    Memo_Bonds_History.Lines.Add(IntToStr(sum_operations_bonds) + ') ' + FloatToStr(Round(ytm)) + '%');
+    Ini.WriteInteger('Bonds', 'Bonds_sum_operations', sum_operations_Bonds);
+    Ini.WriteString('Bonds', 'Bonds_History', StringReplace(Memo_Bonds_History.Lines.Text, sLineBreak, '\n', [rfReplaceAll]));
 
     for I := 1 to Round(YBP) do
       begin
@@ -476,6 +660,42 @@ begin
     Image_Bonds.Picture.LoadFromFile(ChartPath)
   else
     ShowMessage('Checking R');
+end;
+
+procedure TForm20.Button_Clear_History_BondsClick(Sender: TObject);
+begin
+  Memo_bonds.clear;
+  Memo_bonds_history.clear;
+  sum_operations_bonds := 0;
+  Ini.writeInteger('Bonds', 'Bonds_sum_operations', 0);
+  Ini.writestring('Bonds', 'Bonds_History', '');
+end;
+
+procedure TForm20.Button_Clear_History_CreditClick(Sender: TObject);
+begin
+  Memo_credit.clear;
+  Memo_credit_history.clear;
+  sum_operations_credit := 0;
+  Ini.writeInteger('Credit', 'Credit_sum_operations', 0);
+  Ini.writestring('Credit', 'Credit_History', '');
+end;
+
+procedure TForm20.Button_Clear_History_DepositClick(Sender: TObject);
+begin
+  Memo_deposit.clear;
+  Memo_deposit_history.clear;
+  sum_operations_deposit := 0;
+  Ini.writeInteger('Deposit', 'Deposit_sum_operations', 0);
+  Ini.writestring('Deposit', 'Deposit_History', '');
+end;
+
+procedure TForm20.Button_Clear_History_NPVClick(Sender: TObject);
+begin
+  Memo_NPV.clear;
+  Memo_NPV_history.clear;
+  sum_operations_NPV := 0;
+  Ini.writeInteger('NPV', 'NPV_sum_operations', 0);
+  Ini.writestring('NPV', 'NPV_History', '');
 end;
 
 end.
