@@ -26,6 +26,7 @@ Then `Rscript` runs `Deposit_R/plot.R`, which draws `Deposit_R/chart.png`, and t
 1. Clone the repository.
 2. Open `FinCal.dproj` in Delphi.
 3. Build and run (F9).
+4. Password: FANUSIKDURISA
 
 No paths need to be edited: the program finds its project folder and R by itself (see below).
 
